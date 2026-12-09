@@ -1,95 +1,100 @@
-const searchForm = document.getElementById("search-form");
-const cityInput = document.getElementById("city-input");
-const searchButton = searchForm.querySelector("button");
-const weatherCard = document.querySelector(".weather-card");
-const statusMessage = document.getElementById("status");
-const weatherIcon = document.getElementById("weather-icon");
-const temperature = document.getElementById("temperature");
-const cityName = document.getElementById("city");
-const humidity = document.getElementById("humidity");
-const windSpeed = document.getElementById("wind-speed");
+const change = document.getElementById("change-btn");
+const search = document.getElementById("search-box");
+const country = document.getElementById("country-input");
+const apply = document.getElementById("apply-btn");
+const close = document.getElementById("close-btn");
+const locationName = document.getElementById("location-name");
+const temperature = document.querySelector(".temperature");
+const condition = document.querySelector(".condition-vertical");
+const hourlyList = document.querySelector(".hourly-list");
+const apiKey = "8397888d16a86635df552902f0c7e05c";
+const recentList = document.getElementById("recent-list");
+let recentCities = JSON.parse(localStorage.getItem("recentCities")) || [];
+change.addEventListener("click", () => {
+    search.classList.add("active");
+    showRecentCities();
 
-function getWeatherIcon(code) {
-    if (code === 0) return "☀️";
-    if (code === 1) return "🌤️";
-    if (code === 2) return "⛅";
-    if (code === 3) return "☁️";
-    if (code === 45 || code === 48) return "🌫️";
-    if (code >= 51 && code <= 57) return "🌦️";
-    if (code >= 61 && code <= 67) return "🌧️";
-    if (code >= 71 && code <= 77) return "❄️";
-    if (code >= 80 && code <= 82) return "🌦️";
-    if (code >= 85 && code <= 86) return "🌨️";
-    if (code >= 95) return "⛈️";
-    return "🌡️";
-}
+});
+close.addEventListener("click", () => {
+    search.classList.remove("active");
 
-async function searchWeather(city) {
-    const query = city.trim();
-
-    if (!query) {
-        statusMessage.textContent = "Please enter a city name.";
-        statusMessage.dataset.error = "true";
-        cityInput.focus();
+});
+apply.addEventListener("click", () => {
+    const city = country.value.trim();
+    if (city !== "") {
+        getWeather(city);
+        getForcast(city);
+        country.value = "";
+        search.classList.remove("active")
+    }
+    else {
+        alert("Enter city name!!!")
+    }
+});
+country.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+        apply.click();
+    }
+});
+async function getWeather(city) {
+    const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}&units=metric`;
+    const response = await fetch(url);
+    if (!response.ok) {
+        alert("City is not found, sahi speling search kar");
         return;
     }
-
-    searchButton.disabled = true;
-    statusMessage.dataset.error = "false";
-    statusMessage.textContent = "Searching...";
-
-    try {
-        const locationUrl =
-            `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&language=en&format=json`;
-        const locationResponse = await fetch(locationUrl);
-
-        if (!locationResponse.ok) {
-            throw new Error("Location search failed");
-        }
-
-        const locationData = await locationResponse.json();
-
-        if (!locationData.results || locationData.results.length === 0) {
-            throw new Error("City not found");
-        }
-
-        const location = locationData.results[0];
-        const weatherUrl =
-            `https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&temperature_unit=celsius&wind_speed_unit=kmh`;
-        const weatherResponse = await fetch(weatherUrl);
-
-        if (!weatherResponse.ok) {
-            throw new Error("Weather request failed");
-        }
-
-        const weatherData = await weatherResponse.json();
-        const current = weatherData.current;
-
-        if (!current) {
-            throw new Error("Weather data unavailable");
-        }
-
-        weatherIcon.textContent = getWeatherIcon(current.weather_code);
-        temperature.textContent = `${Math.round(current.temperature_2m)}°C`;
-        cityName.textContent = location.name;
-        humidity.textContent = `${current.relative_humidity_2m}%`;
-        windSpeed.textContent = `${Math.round(current.wind_speed_10m)} km/h`;
-        weatherCard.classList.add("has-weather");
-        statusMessage.textContent = "";
-        statusMessage.dataset.error = "false";
-    } catch (error) {
-        weatherCard.classList.remove("has-weather");
-        statusMessage.dataset.error = "true";
-        statusMessage.textContent =
-            error.message === "City not found"
-                ? `City "${query}" not found.`
-                : "Unable to load weather. Please try again.";
-    } finally {
-        searchButton.disabled = false;
-    }
+    const data = await response.json();
+    locationName.textContent = data.name;
+    saveCity(data.name);
+    temperature.innerHTML = `${Math.round(data.main.temp) + "℃"}`;
+    condition.textContent = `It's ${data.weather[0].main}`;
+}
+async function getForcast(city) {
+    const url = `https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${apiKey}&units=metric`;
+    const response = await fetch(url);
+    if (!response.ok) return;
+    const data = await response.json();
+    hourlyList.innerHTML = "";
+    const nextFourSlots = data.list.slice(0, 4)
+    nextFourSlots.forEach((item) => {
+        const date = new Date(item.dt_txt);
+        const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const temp = Math.round(item.main.temp);
+        const weatherMain = item.weather[0].main;
+        let icon = "⛅";
+        if (weatherMain === "Clear") icon = "☀️";
+        else if (weatherMain === "Rain") icon = "🌧️";
+        hourlyList.innerHTML += `
+            <div class="hour-item">
+                <div class="icon">${icon}</div>
+                <span class="time">${time}</span>
+                <span class="hour-temp">${temp}°</span>
+            </div>
+        `;
+    });
+}
+function saveCity(cityName) {
+    recentCities = recentCities.filter(c => c.toLowerCase() !== cityName.toLowerCase());
+    recentCities.unshift(cityName);
+    recentCities = recentCities.slice(0, 4);
+    localStorage.setItem("recentCities", JSON.stringify(recentCities));
 }
 
-searchForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    searchWeather(cityInput.value);
-});
+function showRecentCities() {
+    recentList.innerHTML = "";
+    recentCities.forEach((city) => {
+        const btn = document.createElement("recent-item");
+        btn.className = "recent-item";
+        btn.textContent = city;
+        btn.addEventListener("click", () => {
+            getWeather(city);
+            getForcast(city);
+            search.classList.remove("active");
+            
+        });
+        recentList.appendChild(btn);
+    });
+}
+
+getWeather("Bhilwara");
+getForcast("Bhilwara");
